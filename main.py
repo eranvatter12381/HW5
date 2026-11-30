@@ -10,12 +10,24 @@ from PySide6.QtWidgets import (
     QSlider,
     QVBoxLayout,
     QWidget,
+    QCheckBox,
+    QComboBox,
+    QMessageBox,
 )
 
 from About import AboutWindow
 from body import Body
 from graphwindow import GraphWindow
 
+MATERIALS = {
+    "ידני": None,
+    "מים": 4186.0,
+    "עץ": 1700.0,
+    "אלומיניום": 900.0,
+    "פלדה / ברזל": 450.0,
+    "נחושת": 385.0,
+    "זהב": 129.0,
+}
 
 class HeatTransfer(QWidget):
     def __init__(self):
@@ -40,7 +52,7 @@ class HeatTransfer(QWidget):
 
     def setupUI(self):
         self.setWindowTitle("סימולציית מעבר חום")
-        self.resize(800, 450)
+        self.resize(880, 580)
 
         main_layout = QVBoxLayout()
 
@@ -64,6 +76,18 @@ class HeatTransfer(QWidget):
         self.c1_spin.setRange(0.01, 10000.0)
         self.c1_spin.setValue(1.0)
         self.c1_spin.setSuffix(" J/(kg·°C)")
+        self.c1_spin.valueChanged.connect(self.c1_manual_changed)
+
+        self.material1_combo = QComboBox()
+        self.material1_combo.addItems(MATERIALS.keys())
+        self.material1_combo.currentTextChanged.connect(self.material1_changed)
+
+        self.heater1_spin = QDoubleSpinBox()
+        self.heater1_spin.setRange(0.0, 10000.0)
+        self.heater1_spin.setValue(0.0)
+        self.heater1_spin.setSingleStep(10.0)
+        self.heater1_spin.setSuffix(" W")
+
         body1_layout.addWidget(self.body1_box)
         body1_layout.addWidget(QLabel("טמפרטורה:"))
         body1_layout.addWidget(self.temp1_slider)
@@ -71,17 +95,27 @@ class HeatTransfer(QWidget):
         body1_layout.addWidget(self.mass1_spin)
         body1_layout.addWidget(QLabel("קיבול חום (c1):"))
         body1_layout.addWidget(self.c1_spin)
+        body1_layout.addWidget(QLabel("סוג חומר:"))
+        body1_layout.addWidget(self.material1_combo)
+        body1_layout.addWidget(QLabel("גוף חימום (P1):"))
+        body1_layout.addWidget(self.heater1_spin)
+
         body1_group.setLayout(body1_layout)
         middle_layout = QVBoxLayout()
         middle_layout.addStretch()
         sigma_label = QLabel("מקדם מעבר חום (σ):")
         sigma_label.setAlignment(Qt.AlignCenter)
         self.sigma_spin = QDoubleSpinBox()
-        self.sigma_spin.setRange(0.01, 1000.0)
+        self.sigma_spin.setRange(0.01, 10000.0)
         self.sigma_spin.setValue(1.0)
         self.sigma_spin.setSuffix(" W/°C")
         middle_layout.addWidget(sigma_label)
         middle_layout.addWidget(self.sigma_spin)
+        self.auto_stop_checkbox = QCheckBox("עצירה אוטומטית\nבשיווי משקל")
+        self.auto_stop_checkbox.setChecked(True)
+        middle_layout.addSpacing(15)
+        middle_layout.addWidget(self.auto_stop_checkbox, alignment=Qt.AlignCenter)
+
         middle_layout.addStretch()
 
         body2_group = QGroupBox("גוף 2")
@@ -101,6 +135,14 @@ class HeatTransfer(QWidget):
         self.c2_spin.setRange(0.01, 10000.0)
         self.c2_spin.setValue(1.0)
         self.c2_spin.setSuffix(" J/(kg·°C)")
+        self.material2_combo = QComboBox()
+        self.material2_combo.addItems(MATERIALS.keys())
+        self.material2_combo.currentTextChanged.connect(self.material2_changed)
+        self.heater2_spin = QDoubleSpinBox()
+        self.heater2_spin.setRange(0.0, 10000.0)
+        self.heater2_spin.setValue(0.0)
+        self.heater2_spin.setSingleStep(10.0)
+        self.heater2_spin.setSuffix(" W")
         body2_layout.addWidget(self.body2_box)
         body2_layout.addWidget(QLabel("טמפרטורה:"))
         body2_layout.addWidget(self.temp2_slider)
@@ -108,6 +150,10 @@ class HeatTransfer(QWidget):
         body2_layout.addWidget(self.mass2_spin)
         body2_layout.addWidget(QLabel("קיבול חום (c2):"))
         body2_layout.addWidget(self.c2_spin)
+        body2_layout.addWidget(QLabel("סוג חומר:"))
+        body2_layout.addWidget(self.material2_combo)
+        body2_layout.addWidget(QLabel("גוף חימום (P2):"))
+        body2_layout.addWidget(self.heater2_spin)
         body2_group.setLayout(body2_layout)
         bodies_layout.addWidget(body1_group)
         bodies_layout.addLayout(middle_layout)
@@ -144,6 +190,27 @@ class HeatTransfer(QWidget):
     def right_temperature_changed(self):
         temp = self.temp2_slider.value()
         self.update_body_visual(self.body2_box, temp)
+    def material1_changed(self, material_name):
+        heat_cap = MATERIALS.get(material_name)
+        if heat_cap is not None:
+            self.c1_spin.blockSignals(True)
+            self.c1_spin.setValue(heat_cap)
+            self.c1_spin.blockSignals(False)
+    def material2_changed(self, material_name):
+        heat_cap = MATERIALS.get(material_name)
+        if heat_cap is not None:
+            self.c2_spin.blockSignals(True)
+            self.c2_spin.setValue(heat_cap)
+            self.c2_spin.blockSignals(False)
+    def c1_manual_changed(self):
+        self.material1_combo.blockSignals(True)
+        self.material1_combo.setCurrentText("ידני")
+        self.material1_combo.blockSignals(False)
+    def c2_manual_changed(self):
+        self.material2_combo.blockSignals(True)
+        self.material2_combo.setCurrentText("ידני")
+        self.material2_combo.blockSignals(False)
+
     def start_stop_button_method(self):
         if self.start_btn.isChecked():
             self.body1 = Body(
@@ -156,12 +223,10 @@ class HeatTransfer(QWidget):
                 self.c2_spin.value(),
                 self.temp2_slider.value(),
             )
-
             self.current_time = 0.0
             self.time_history = [0.0]
             self.body1_temp_history = [self.body1.temperature]
             self.body2_temp_history = [self.body2.temperature]
-
             self.start_btn.setText("עצור")
             self.timer.start()
         else:
@@ -170,16 +235,16 @@ class HeatTransfer(QWidget):
 
     def timer_method(self):
         sigma = self.sigma_spin.value()
+        p1 = self.heater1_spin.value()
+        p2 = self.heater2_spin.value()
         t1 = self.body1.temperature
         t2 = self.body2.temperature
-
         i1 = sigma * (t2 - t1)
         i2 = sigma * (t1 - t2)
-        dq1 = i1 * self.dt
-        dq2 = i2 * self.dt
+        dq1 = (i1 + p1) * self.dt
+        dq2 = (i2 + p2) * self.dt
         new_t1 = self.body1.add_heat(dq1)
         new_t2 = self.body2.add_heat(dq2)
-
         self.current_time += self.dt
         self.time_history.append(self.current_time)
         self.body1_temp_history.append(new_t1)
@@ -194,6 +259,17 @@ class HeatTransfer(QWidget):
         self.temp2_slider.blockSignals(True)
         self.temp2_slider.setValue(round(new_t2))
         self.temp2_slider.blockSignals(False)
+        if self.auto_stop_checkbox.isChecked() and abs(new_t1 - new_t2) < 0.05:
+            self.timer.stop()
+            self.start_btn.setChecked(False)
+            self.start_btn.setText("הפעל")
+            QMessageBox.information(
+                self,
+                "שיווי משקל תרמי",
+                f"הגופים הגיעו לשיווי משקל בטמפרטורה של {new_t1:.1f} °C\n"
+                f"לאחר {self.current_time:.1f} שניות.",
+            )
+
 
     def open_graph_window(self):
         self.graph_window.show()
