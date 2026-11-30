@@ -23,12 +23,19 @@ class HeatTransfer(QWidget):
 
         self.about_window = AboutWindow()
         self.graph_window = GraphWindow(self)
+
         self.body1 = None
         self.body2 = None
         self.dt = 0.1  
+        self.current_time = 0.0
+        self.time_history = []
+        self.body1_temp_history = []
+        self.body2_temp_history = []
+
         self.timer = QTimer(self)
         self.timer.setInterval(int(self.dt * 1000))
         self.timer.timeout.connect(self.timer_method)
+
         self.setupUI()
 
     def setupUI(self):
@@ -41,6 +48,7 @@ class HeatTransfer(QWidget):
 
         body1_group = QGroupBox("גוף 1")
         body1_layout = QVBoxLayout()
+
         self.body1_box = QLabel()
         self.body1_box.setObjectName("body1_box")
         self.body1_box.setAlignment(Qt.AlignCenter)
@@ -64,14 +72,14 @@ class HeatTransfer(QWidget):
         body1_layout.addWidget(QLabel("קיבול חום (c1):"))
         body1_layout.addWidget(self.c1_spin)
         body1_group.setLayout(body1_layout)
-
         middle_layout = QVBoxLayout()
         middle_layout.addStretch()
         sigma_label = QLabel("מקדם מעבר חום (σ):")
         sigma_label.setAlignment(Qt.AlignCenter)
         self.sigma_spin = QDoubleSpinBox()
-        self.sigma_spin.setRange(0.0, 1000.0)
+        self.sigma_spin.setRange(0.01, 1000.0)
         self.sigma_spin.setValue(1.0)
+        self.sigma_spin.setSuffix(" W/°C")
         middle_layout.addWidget(sigma_label)
         middle_layout.addWidget(self.sigma_spin)
         middle_layout.addStretch()
@@ -129,6 +137,7 @@ class HeatTransfer(QWidget):
         red = max(0, min(255, int((temp / 200) * 255)))
         label.setText(f"{temp:.1f} °C")
         label.setStyleSheet(f"background-color: rgb({red}, 0, 0);")
+
     def left_temperature_changed(self):
         temp = self.temp1_slider.value()
         self.update_body_visual(self.body1_box, temp)
@@ -147,6 +156,12 @@ class HeatTransfer(QWidget):
                 self.c2_spin.value(),
                 self.temp2_slider.value(),
             )
+
+            self.current_time = 0.0
+            self.time_history = [0.0]
+            self.body1_temp_history = [self.body1.temperature]
+            self.body2_temp_history = [self.body2.temperature]
+
             self.start_btn.setText("עצור")
             self.timer.start()
         else:
@@ -160,13 +175,19 @@ class HeatTransfer(QWidget):
 
         i1 = sigma * (t2 - t1)
         i2 = sigma * (t1 - t2)
-
         dq1 = i1 * self.dt
         dq2 = i2 * self.dt
         new_t1 = self.body1.add_heat(dq1)
         new_t2 = self.body2.add_heat(dq2)
+
+        self.current_time += self.dt
+        self.time_history.append(self.current_time)
+        self.body1_temp_history.append(new_t1)
+        self.body2_temp_history.append(new_t2)
+
         self.update_body_visual(self.body1_box, new_t1)
         self.update_body_visual(self.body2_box, new_t2)
+
         self.temp1_slider.blockSignals(True)
         self.temp1_slider.setValue(round(new_t1))
         self.temp1_slider.blockSignals(False)
@@ -176,14 +197,12 @@ class HeatTransfer(QWidget):
 
     def open_graph_window(self):
         self.graph_window.show()
-
     def open_about_window(self):
         self.about_window.show()
 
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-
     with open("style.qss", "r", encoding="utf-8") as f:
         app.setStyleSheet(f.read())
     window = HeatTransfer()
