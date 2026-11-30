@@ -43,6 +43,7 @@ class HeatTransfer(QWidget):
         self.time_history = []
         self.body1_temp_history = []
         self.body2_temp_history = []
+        self.anim_step = 0
 
         self.timer = QTimer(self)
         self.timer.setInterval(int(self.dt * 1000))
@@ -55,6 +56,10 @@ class HeatTransfer(QWidget):
         self.resize(880, 580)
 
         main_layout = QVBoxLayout()
+        title_label = QLabel("סימולציית מעבר חום בין שני גופים")
+        title_label.setObjectName("main_title")
+        title_label.setAlignment(Qt.AlignCenter)
+        main_layout.addWidget(title_label)
 
         bodies_layout = QHBoxLayout()
 
@@ -103,6 +108,17 @@ class HeatTransfer(QWidget):
         body1_group.setLayout(body1_layout)
         middle_layout = QVBoxLayout()
         middle_layout.addStretch()
+        self.flow_label = QLabel("▶  ▶  ▶")
+        self.flow_label.setObjectName("flow_label")
+        self.flow_label.setAlignment(Qt.AlignCenter)
+
+        self.flux_label = QLabel("שטף חום: 0.0 W\nזמן: 0.0 s")
+        self.flux_label.setObjectName("flux_label")
+        self.flux_label.setAlignment(Qt.AlignCenter)
+
+        middle_layout.addWidget(self.flow_label)
+        middle_layout.addWidget(self.flux_label)
+        middle_layout.addSpacing(15)
         sigma_label = QLabel("מקדם מעבר חום (σ):")
         sigma_label.setAlignment(Qt.AlignCenter)
         self.sigma_spin = QDoubleSpinBox()
@@ -178,18 +194,46 @@ class HeatTransfer(QWidget):
 
         self.left_temperature_changed()
         self.right_temperature_changed()
-
     def update_body_visual(self, label, temp):
         red = max(0, min(255, int((temp / 200) * 255)))
+        dark_red = max(0, red - 45)
         label.setText(f"{temp:.1f} °C")
-        label.setStyleSheet(f"background-color: rgb({red}, 0, 0);")
+        label.setStyleSheet(
+            f"background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1, "
+            f"stop:0 rgb({red}, 0, 0), stop:1 rgb({dark_red}, 0, 0));"
+            f"border: 2px solid rgb({min(255, red + 40)}, 35, 35);"
+        )
+
+    def update_flow_animation(self, t1, t2, heat_flux=0.0, running=False):
+        if abs(t1 - t2) < 0.05:
+            self.flow_label.setText("⚖ שיווי משקל")
+            self.flow_label.setStyleSheet("color: #16a34a;")
+        elif t1 > t2:
+            frames = ["▶  ·  ·", "▶  ▶  ·", "·  ▶  ▶", "·  ·  ▶"]
+            text = frames[self.anim_step % len(frames)] if running else "▶  ▶  ▶"
+            self.flow_label.setText(text)
+            self.flow_label.setStyleSheet("color: #dc2626;")
+        else:
+            frames = ["·  ·  ◀", "·  ◀  ◀", "◀  ◀  ·", "◀  ·  ·"]
+            text = frames[self.anim_step % len(frames)] if running else "◀  ◀  ◀"
+            self.flow_label.setText(text)
+            self.flow_label.setStyleSheet("color: #dc2626;")
+
+        self.flux_label.setText(
+            f"שטף חום: {abs(heat_flux):.1f} W\nזמן: {self.current_time:.1f} s"
+        )
 
     def left_temperature_changed(self):
-        temp = self.temp1_slider.value()
-        self.update_body_visual(self.body1_box, temp)
+        temp1 = self.temp1_slider.value()
+        self.update_body_visual(self.body1_box, temp1)
+        self.update_flow_animation(temp1, self.temp2_slider.value())
+
     def right_temperature_changed(self):
-        temp = self.temp2_slider.value()
-        self.update_body_visual(self.body2_box, temp)
+        temp2 = self.temp2_slider.value()
+        self.update_body_visual(self.body2_box, temp2)
+        self.update_flow_animation(self.temp1_slider.value(), temp2)
+
+    
     def material1_changed(self, material_name):
         heat_cap = MATERIALS.get(material_name)
         if heat_cap is not None:
@@ -252,6 +296,8 @@ class HeatTransfer(QWidget):
 
         self.update_body_visual(self.body1_box, new_t1)
         self.update_body_visual(self.body2_box, new_t2)
+        self.anim_step += 1
+        self.update_flow_animation(new_t1, new_t2, i2, running=True)
 
         self.temp1_slider.blockSignals(True)
         self.temp1_slider.setValue(round(new_t1))
